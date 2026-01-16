@@ -1,0 +1,8 @@
+# Docker ignore file
+.env
+*.log
+*.bak
+.DS_Store
+.git
+*.tar.gz
+squid-backup*

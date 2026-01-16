@@ -1,0 +1,7 @@
+# Proxy Setup
+.env
+*.log
+*.bak
+.DS_Store
+squid-backup*
+squid/passwords

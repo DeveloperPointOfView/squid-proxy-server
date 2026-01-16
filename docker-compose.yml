@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  squid:
+    build:
+      context: ./squid
+      dockerfile: Dockerfile
+    container_name: squid-proxy
+    ports:
+      - "0.0.0.0:${PROXY_PORT:-3128}:3128"
+      - "3401:3401/udp"
+    volumes:
+      - ./squid/squid.conf:/etc/squid/squid.conf
+      - ./squid/passwords:/etc/squid/passwords
+      - squid-cache:/var/spool/squid
+      - squid-logs:/var/log/squid
+    environment:
+      - TZ=UTC
+    restart: unless-stopped
+    networks:
+      - proxy-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-x", "http://localhost:3128", "http://www.google.com", "||", "exit", "1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Simple web server to view logs
+  nginx:
+    image: nginx:alpine
+    container_name: monitoring-web
+    ports:
+      - "8080:80"
+    volumes:
+      - squid-logs:/var/log/squid:ro
+      - ./monitoring/nginx/index.html:/usr/share/nginx/html/index.html:ro
+    command: >
+      sh -c "while true; do 
+        tail -n 50 /var/log/squid/access.log > /usr/share/nginx/html/logs.txt 2>/dev/null;
+        cat /var/log/squid/access.log > /usr/share/nginx/html/logs-full.txt 2>/dev/null;
+        sleep 3;
+      done & nginx -g 'daemon off;'"
+    networks:
+      - proxy-network
+    depends_on:
+      - squid
+    restart: unless-stopped
+
+volumes:
+  squid-cache:
+  squid-logs:
+
+networks:
+  proxy-network:
+    driver: bridge

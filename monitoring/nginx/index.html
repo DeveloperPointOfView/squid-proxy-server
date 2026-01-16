@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Squid Proxy Monitor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #eee;
+            min-height: 100vh;
+        }
+        
+        .header {
+            background: rgba(0,0,0,0.3);
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #0f3460;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        
+        .header h1 {
+            font-size: 1.8em;
+            color: #00d9ff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .status-badge {
+            background: #00c853;
+            color: #000;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .controls {
+            background: rgba(0,0,0,0.2);
+            padding: 15px 30px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+            border-bottom: 1px solid #0f3460;
+        }
+        
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .control-group label {
+            color: #aaa;
+            font-size: 0.9em;
+        }
+        
+        select, input, button {
+            padding: 8px 15px;
+            border-radius: 5px;
+            border: 1px solid #0f3460;
+            background: #1a1a2e;
+            color: #fff;
+            font-size: 0.9em;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #0f3460 0%, #00d9ff 100%);
+            cursor: pointer;
+            font-weight: bold;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,217,255,0.3);
+        }
+        
+        .btn-refresh { background: linear-gradient(135deg, #00c853 0%, #00e676 100%); }
+        .btn-clear { background: linear-gradient(135deg, #ff5722 0%, #ff9800 100%); }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            padding: 20px 30px;
+        }
+        
+        .stat-card {
+            background: rgba(15, 52, 96, 0.5);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            border: 1px solid #0f3460;
+        }
+        
+        .stat-card .value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #00d9ff;
+        }
+        
+        .stat-card .label {
+            color: #888;
+            font-size: 0.85em;
+            margin-top: 5px;
+        }
+        
+        .logs-container {
+            margin: 20px 30px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #0f3460;
+        }
+        
+        .logs-header {
+            background: #0f3460;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .logs-header h2 {
+            font-size: 1.2em;
+            color: #00d9ff;
+        }
+        
+        .log-count {
+            background: rgba(0,217,255,0.2);
+            padding: 5px 15px;
+            border-radius: 15px;
+            font-size: 0.9em;
+        }
+        
+        .logs-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .logs-table th {
+            background: rgba(15, 52, 96, 0.8);
+            padding: 12px 15px;
+            text-align: left;
+            font-size: 0.85em;
+            color: #00d9ff;
+            position: sticky;
+            top: 0;
+        }
+        
+        .logs-table td {
+            padding: 10px 15px;
+            border-bottom: 1px solid rgba(15, 52, 96, 0.5);
+            font-size: 0.85em;
+            font-family: 'Consolas', monospace;
+        }
+        
+        .logs-table tr:hover {
+            background: rgba(0,217,255,0.1);
+        }
+        
+        .logs-scroll {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        
+        .logs-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        .logs-scroll::-webkit-scrollbar-track {
+            background: #1a1a2e;
+        }
+        
+        .logs-scroll::-webkit-scrollbar-thumb {
+            background: #0f3460;
+            border-radius: 4px;
+        }
+        
+        .status-200 { color: #00c853; }
+        .status-304 { color: #4fc3f7; }
+        .status-403 { color: #ff9800; }
+        .status-404 { color: #ff5722; }
+        .status-502 { color: #f44336; }
+        .status-000 { color: #9e9e9e; }
+        
+        .method-GET { color: #4caf50; }
+        .method-POST { color: #ff9800; }
+        .method-CONNECT { color: #9c27b0; }
+        .method-PUT { color: #2196f3; }
+        .method-DELETE { color: #f44336; }
+        
+        .ip-cell { color: #00d9ff; }
+        
+        .url-cell {
+            max-width: 400px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .url-cell:hover {
+            white-space: normal;
+            word-break: break-all;
+        }
+        
+        .time-cell { color: #888; font-size: 0.8em; }
+        .bytes-cell { text-align: right; color: #aaa; }
+        .cache-hit { color: #00c853; }
+        .cache-miss { color: #ff9800; }
+        
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 0.85em;
+        }
+        
+        .auto-refresh-indicator {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .refresh-dot {
+            width: 8px;
+            height: 8px;
+            background: #00c853;
+            border-radius: 50%;
+            animation: blink 1s infinite;
+        }
+        
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        
+        .search-box {
+            padding: 8px 15px;
+            min-width: 200px;
+            border-radius: 20px;
+        }
+        
+        @media (max-width: 768px) {
+            .header, .controls, .stats { padding: 15px; }
+            .logs-container { margin: 15px; }
+            .url-cell { max-width: 200px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔄 Squid Proxy Monitor</h1>
+        <div style="display: flex; align-items: center; gap: 15px;">
+            <span class="status-badge">● RUNNING</span>
+            <div class="auto-refresh-indicator">
+                <span class="refresh-dot"></span>
+                <span style="color: #888; font-size: 0.85em;">Auto-refresh: <span id="countdown">5</span>s</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <div class="control-group">
+            <label>📊 View:</label>
+            <select id="logLimit">
+                <option value="50">Last 50 logs</option>
+                <option value="100">Last 100 logs</option>
+                <option value="200">Last 200 logs</option>
+                <option value="500">Last 500 logs</option>
+                <option value="all">All logs</option>
+            </select>
+        </div>
+        
+        <div class="control-group">
+            <label>⏱️ Time Filter:</label>
+            <select id="timeFilter">
+                <option value="all">All Time</option>
+                <option value="1">Last 1 minute</option>
+                <option value="5">Last 5 minutes</option>
+                <option value="15">Last 15 minutes</option>
+                <option value="30">Last 30 minutes</option>
+                <option value="60">Last 1 hour</option>
+                <option value="360">Last 6 hours</option>
+                <option value="1440">Last 24 hours</option>
+            </select>
+        </div>
+        
+        <div class="control-group">
+            <label>🔍 Search:</label>
+            <input type="text" id="searchBox" class="search-box" placeholder="Filter by IP, URL, status...">
+        </div>
+        
+        <div class="control-group">
+            <label>📌 Status:</label>
+            <select id="statusFilter">
+                <option value="all">All Status</option>
+                <option value="2">2xx Success</option>
+                <option value="3">3xx Redirect</option>
+                <option value="4">4xx Client Error</option>
+                <option value="5">5xx Server Error</option>
+            </select>
+        </div>
+        
+        <button class="btn-refresh" onclick="fetchLogs()">🔄 Refresh Now</button>
+        <button class="btn-clear" onclick="clearFilters()">✖ Clear Filters</button>
+    </div>
+    
+    <div class="stats">
+        <div class="stat-card">
+            <div class="value" id="totalRequests">0</div>
+            <div class="label">Total Requests</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="uniqueIPs">0</div>
+            <div class="label">Unique IPs</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="totalBytes">0</div>
+            <div class="label">Data Transferred</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="cacheHitRate">0%</div>
+            <div class="label">Cache Hit Rate</div>
+        </div>
+        <div class="stat-card">
+            <div class="value" id="avgResponseTime">0ms</div>
+            <div class="label">Avg Response Time</div>
+        </div>
+    </div>
+    
+    <div class="logs-container">
+        <div class="logs-header">
+            <h2>📋 Access Logs</h2>
+            <span class="log-count">Showing <span id="displayCount">0</span> entries</span>
+        </div>
+        <div class="logs-scroll">
+            <table class="logs-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Duration</th>
+                        <th>Client IP</th>
+                        <th>Status</th>
+                        <th>Bytes</th>
+                        <th>Method</th>
+                        <th>URL</th>
+                        <th>Cache</th>
+                    </tr>
+                </thead>
+                <tbody id="logsBody">
+                    <tr><td colspan="8" style="text-align: center; padding: 40px;">Loading logs...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <div class="footer">
+        Proxy Server: <strong>192.168.1.26:3128</strong> | Dashboard: <strong>192.168.1.26:8080</strong>
+    </div>
+
+    <script>
+        let allLogs = [];
+        let countdown = 5;
+        
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+        
+        function formatTime(timestamp) {
+            const date = new Date(timestamp * 1000);
+            return date.toLocaleTimeString('en-US', { hour12: false }) + 
+                   '<br><span style="color:#666;font-size:0.8em">' + 
+                   date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '</span>';
+        }
+        
+        function parseLogLine(line) {
+            const parts = line.trim().split(/\s+/);
+            if (parts.length < 10) return null;
+            
+            const timestamp = parseFloat(parts[0]);
+            const duration = parseInt(parts[1]);
+            const clientIP = parts[2];
+            const cacheStatus = parts[3].split('/');
+            const cacheResult = cacheStatus[0];
+            const httpStatus = cacheStatus[1] || '000';
+            const bytes = parseInt(parts[4]) || 0;
+            const method = parts[5];
+            const url = parts[6];
+            
+            return { timestamp, duration, clientIP, cacheResult, httpStatus, bytes, method, url };
+        }
+        
+        function getStatusClass(status) {
+            if (status.startsWith('2')) return 'status-200';
+            if (status.startsWith('3')) return 'status-304';
+            if (status === '403') return 'status-403';
+            if (status === '404') return 'status-404';
+            if (status.startsWith('5')) return 'status-502';
+            return 'status-000';
+        }
+        
+        function getCacheClass(result) {
+            if (result.includes('HIT')) return 'cache-hit';
+            return 'cache-miss';
+        }
+        
+        function updateStats(logs) {
+            const uniqueIPs = new Set(logs.map(l => l.clientIP)).size;
+            const totalBytes = logs.reduce((sum, l) => sum + l.bytes, 0);
+            const cacheHits = logs.filter(l => l.cacheResult.includes('HIT')).length;
+            const avgTime = logs.length ? Math.round(logs.reduce((sum, l) => sum + l.duration, 0) / logs.length) : 0;
+            
+            document.getElementById('totalRequests').textContent = logs.length;
+            document.getElementById('uniqueIPs').textContent = uniqueIPs;
+            document.getElementById('totalBytes').textContent = formatBytes(totalBytes);
+            document.getElementById('cacheHitRate').textContent = logs.length ? Math.round(cacheHits / logs.length * 100) + '%' : '0%';
+            document.getElementById('avgResponseTime').textContent = avgTime + 'ms';
+        }
+        
+        function filterLogs(logs) {
+            const timeFilter = document.getElementById('timeFilter').value;
+            const searchBox = document.getElementById('searchBox').value.toLowerCase();
+            const statusFilter = document.getElementById('statusFilter').value;
+            
+            let filtered = logs;
+            
+            if (timeFilter !== 'all') {
+                const minTime = Date.now() / 1000 - (parseInt(timeFilter) * 60);
+                filtered = filtered.filter(l => l.timestamp >= minTime);
+            }
+            
+            if (searchBox) {
+                filtered = filtered.filter(l => 
+                    l.clientIP.toLowerCase().includes(searchBox) ||
+                    l.url.toLowerCase().includes(searchBox) ||
+                    l.httpStatus.includes(searchBox) ||
+                    l.method.toLowerCase().includes(searchBox)
+                );
+            }
+            
+            if (statusFilter !== 'all') {
+                filtered = filtered.filter(l => l.httpStatus.startsWith(statusFilter));
+            }
+            
+            return filtered;
+        }
+        
+        function renderLogs(logs) {
+            const tbody = document.getElementById('logsBody');
+            
+            if (logs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 40px; color: #888;">No logs matching filters</td></tr>';
+                document.getElementById('displayCount').textContent = 0;
+                return;
+            }
+            
+            document.getElementById('displayCount').textContent = logs.length;
+            
+            tbody.innerHTML = logs.reverse().map(log => `
+                <tr>
+                    <td class="time-cell">${formatTime(log.timestamp)}</td>
+                    <td>${log.duration}ms</td>
+                    <td class="ip-cell">${log.clientIP}</td>
+                    <td class="${getStatusClass(log.httpStatus)}">${log.httpStatus}</td>
+                    <td class="bytes-cell">${formatBytes(log.bytes)}</td>
+                    <td class="method-${log.method}">${log.method}</td>
+                    <td class="url-cell" title="${log.url}">${log.url}</td>
+                    <td class="${getCacheClass(log.cacheResult)}">${log.cacheResult.replace('TCP_', '')}</td>
+                </tr>
+            `).join('');
+        }
+        
+        async function fetchLogs() {
+            try {
+                const limit = document.getElementById('logLimit').value;
+                const url = limit === 'all' ? '/logs-full.txt' : '/logs.txt';
+                
+                const response = await fetch(url + '?t=' + Date.now());
+                const text = await response.text();
+                
+                allLogs = text.split('\n')
+                    .filter(line => line.trim())
+                    .map(parseLogLine)
+                    .filter(log => log !== null);
+                
+                const filtered = filterLogs(allLogs);
+                updateStats(filtered);
+                renderLogs(filtered);
+                
+            } catch (error) {
+                console.error('Error fetching logs:', error);
+            }
+        }
+        
+        function clearFilters() {
+            document.getElementById('logLimit').value = '50';
+            document.getElementById('timeFilter').value = 'all';
+            document.getElementById('searchBox').value = '';
+            document.getElementById('statusFilter').value = 'all';
+            fetchLogs();
+        }
+        
+        document.getElementById('logLimit').addEventListener('change', fetchLogs);
+        document.getElementById('timeFilter').addEventListener('change', () => {
+            const filtered = filterLogs(allLogs);
+            updateStats(filtered);
+            renderLogs(filtered);
+        });
+        document.getElementById('searchBox').addEventListener('input', () => {
+            const filtered = filterLogs(allLogs);
+            updateStats(filtered);
+            renderLogs(filtered);
+        });
+        document.getElementById('statusFilter').addEventListener('change', () => {
+            const filtered = filterLogs(allLogs);
+            updateStats(filtered);
+            renderLogs(filtered);
+        });
+        
+        setInterval(() => {
+            countdown--;
+            document.getElementById('countdown').textContent = countdown;
+            if (countdown <= 0) {
+                countdown = 5;
+                fetchLogs();
+            }
+        }, 1000);
+        
+        fetchLogs();
+    </script>
+</body>
+</html>
